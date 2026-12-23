@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Photo Page – 1, 2 or 4 photos on A4</title>
+<!--
+  Visual design inspired by Dirty Little Zine by Rick (filmrick):
+  https://www.dirtylittlezine.com/
+  This is an independent, much smaller tool; no code from the original is used.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Caveat:wght@600&family=Courier+Prime&family=Inter:wght@400;500;700&family=Mouse+Memoirs&family=Oswald:wght@500&family=Playfair+Display:wght@500&family=Special+Elite&display=swap">
+<style>
+  :root {
+    --bg: #f1f1f0; --text: #0a0a0a; --muted: #6b6b69; --border: #c9c9c6;
+    --sidebar: #e8e8e6; --bar: #d8d8d7; --stage: #3f3f45; --stamp: #1e3a6b; --stamp-dark: #15294a;
+    --ui: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px var(--ui); overflow: hidden; }
+  button { font-family: var(--ui); cursor: pointer; }
+  button:disabled { opacity: .35; cursor: default; }
+
+  header { min-height: 46px; flex-shrink: 0; background: var(--text); color: #fff; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; position: relative; box-shadow: 0 2px 0 var(--stamp), 0 3px 0 var(--text); z-index: 2; }
+  header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -7px; height: 4px; background: radial-gradient(circle, var(--text) .9px, transparent 1.4px) repeat-x; background-size: 5px 4px; opacity: .55; }
+  .logo { font: 1.6rem/1 "Mouse Memoirs", Impact, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .hbtn { background: transparent; color: rgba(255,255,255,.75); border: 1px solid rgba(255,255,255,.22); border-radius: 4px; padding: 6px 12px; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+  .hbtn:hover:not(:disabled) { color: #fff; border-color: rgba(255,255,255,.55); }
+  .hbtn.primary { background: var(--stamp); border-color: var(--stamp); color: #fff; font-weight: 700; }
+  .hbtn.primary:hover:not(:disabled) { background: var(--stamp-dark); }
+  .toggle { display: flex; border: 1px solid rgba(255,255,255,.22); border-radius: 6px; overflow: hidden; }
+  .toggle button { border: 0; background: transparent; color: rgba(255,255,255,.6); padding: 6px 11px; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+  .toggle button.active { background: var(--bg); color: var(--text); }
+
+  main { flex: 1; min-height: 0; display: flex; }
+  #sidebar { width: 112px; flex-shrink: 0; background: var(--sidebar); overflow-y: auto; padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .thumb { background: #fff; border: 1px solid var(--border); border-radius: 2px; padding: 6px; box-shadow: 2px 2px 0 rgba(0,0,0,.07); }
+  .thumb:hover { border-color: var(--text); }
+  .thumb.active { border-color: var(--text); box-shadow: 3px 3px 0 var(--text); }
+  .thumb canvas { display: block; width: 100%; height: auto; border: 1px solid rgba(0,0,0,.1); }
+  .thumb span { display: block; margin-top: 4px; font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .side-btn { flex-shrink: 0; background: #fff; border: 1.5px solid var(--text); border-radius: 4px; padding: 7px 4px; font-size: .64rem; letter-spacing: .08em; text-transform: uppercase; box-shadow: 2px 2px 0 var(--stamp); }
+  .side-btn:hover:not(:disabled) { color: var(--stamp); }
+
+  .work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #stage { flex: 1; min-height: 180px; background: var(--stage); position: relative; }
+  #stage.over { outline: 3px dashed #fff; outline-offset: -10px; }
+  #view { position: absolute; touch-action: none; box-shadow: 0 8px 30px rgba(0,0,0,.4); background: #fff; }
+
+  .bar { background: var(--bar); padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+  .panel { background: var(--sidebar); padding: 12px 16px; max-height: 44%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .label { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+  .opt { background: #fff; color: var(--text); border: 1px solid var(--text); border-radius: 2px; padding: 5px 10px; font-size: .75rem; }
+  .opt:hover:not(:disabled) { background: var(--bg); }
+  .opt.active { background: var(--text); color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field .label { margin: 0; }
+  textarea { width: 100%; resize: vertical; min-height: 44px; font: .85rem var(--ui); padding: 6px 8px; border: 1px solid var(--text); border-radius: 2px; outline: none; }
+  textarea:focus { border-color: var(--stamp); box-shadow: 3px 3px 0 var(--text); }
+  input[type=range] { accent-color: var(--stamp); width: 130px; }
+  #status { font-size: .75rem; color: var(--stamp); min-height: 1em; }
+
+  footer { flex-shrink: 0; border-top: 1px solid var(--text); background: #fff; padding: 8px 16px; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; }
+  footer a { color: var(--stamp); }
+
+  @media (max-width: 560px) {
+    body { overflow: auto; height: auto; }
+    main { flex-direction: column; }
+    #sidebar { width: 100%; flex-direction: row; overflow-x: auto; }
+    .thumb { width: 84px; flex-shrink: 0; }
+    #stage { height: 60vh; flex: none; }
+    .panel { max-height: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Little Photo Page</div>
+  <div class="actions">
+    <button class="hbtn" id="import">Import photos</button>
+    <div class="toggle" id="orient">
+      <button data-v="portrait">A4 ▯</button>
+      <button data-v="landscape">A4 ▭</button>
+    </div>
+    <button class="hbtn primary" id="download">↓ Download PDF</button>
+  </div>
+</header>
+
+<main>
+  <nav id="sidebar" aria-label="Pages"></nav>
+  <div class="work">
+    <div id="stage"><canvas id="view"></canvas></div>
+
+    <div class="bar">
+      <div class="group" id="layout"><span class="label">Photos per page</span>
+        <button class="opt" data-v="1">1</button><button class="opt" data-v="2">2</button><button class="opt" data-v="4">4</button>
+      </div>
+      <div class="group" id="margin"><span class="label">Margin</span>
+        <button class="opt" data-v="0">None</button><button class="opt" data-v="8">Thin</button><button class="opt" data-v="16">Wide</button>
+      </div>
+      <span id="status" role="status"></span>
+    </div>
+
+    <div class="panel">
+      <div class="field">
+        <label class="label" for="caption" id="captionLabel">Caption</label>
+        <textarea id="caption" placeholder="What's this about?"></textarea>
+      </div>
+      <div class="group" id="font"><span class="label">Font</span></div>
+      <div class="row">
+        <div class="group" id="style"><span class="label">Caption</span>
+          <button class="opt" data-v="over">On photo</button><button class="opt" data-v="label">Sticker</button><button class="opt" data-v="below">Below</button>
+        </div>
+        <div class="group" id="size"><span class="label">Size</span>
+          <button class="opt" data-v="s">S</button><button class="opt" data-v="m">M</button><button class="opt" data-v="l">L</button>
+        </div>
+        <div class="group" id="color"><span class="label">Text</span>
+          <button class="opt" data-v="#ffffff">White</button><button class="opt" data-v="#111111">Black</button>
+        </div>
+        <div class="group" id="h"><span class="label">Horizontal</span>
+          <button class="opt" data-v="left">Left</button><button class="opt" data-v="center">Center</button><button class="opt" data-v="right">Right</button>
+        </div>
+        <div class="group" id="v"><span class="label">Vertical</span>
+          <button class="opt" data-v="top">Top</button><button class="opt" data-v="center">Center</button><button class="opt" data-v="bottom">Bottom</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="group" id="fit"><span class="label">Photo</span>
+          <button class="opt" data-v="fill">Fill</button><button class="opt" data-v="fit">Fit</button>
+        </div>
+        <div class="group"><label class="label" for="dim">Darken <output id="dimOut">0%</output></label><input type="range" id="dim" min="0" max="70" step="5"></div>
+        <div class="group">
+          <button class="opt" id="replace">Choose photo</button>
+          <button class="opt" id="swap">Move to next spot</button>
+          <button class="opt" id="remove">Remove photo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>Design inspired by <a href="https://www.dirtylittlezine.com/" target="_blank" rel="noopener">Dirty Little Zine</a> · Your photos never leave this browser</footer>
+
+<input type="file" id="files" accept="image/*" multiple hidden>
+
+<script>
+'use strict';
+const FONTS = {
+  'Special Elite': '400', 'Courier Prime': '400', 'Archivo Black': '400',
+  'Oswald': '500', 'Playfair Display': '500', 'Caveat': '600'
+};
+const SIZES = { s: .045, m: .065, l: .1 };   // share of the cell's shorter side
+const DPI = 300, PREVIEW_LONG = 1400;
+const MAX_IMG = 4000;   // size of the on-screen copy only; the PDF uses the original file
+
+const newSlot = () => ({ img: null, file: null, ox: .5, oy: .5, text: '', font: 'Special Elite', size: 'm',
+  color: '#ffffff', style: 'over', h: 'center', v: 'bottom', fit: 'fill', dim: 0 });
+const newPage = (from) => ({ orient: from ? from.orient : 'portrait', layout: from ? from.layout : 1,
+  margin: from ? from.margin : 8, slots: [newSlot(), newSlot(), newSlot(), newSlot()] });
+
+const pages = [newPage()];
+let cur = 0, sel = 0, pickTarget = null;
+
+const $ = (id) => document.getElementById(id);
+const view = $('view'), stage = $('stage'), sidebar = $('sidebar'), files = $('files');
+const page = () => pages[cur];
+const slot = () => page().slots[sel];
+
+/* ---------- geometry (millimetres) ---------- */
+const sheet = (p) => p.orient === 'portrait' ? [210, 297] : [297, 210];
+
+function cells(p) {
+  const [W, H] = sheet(p), m = p.margin, g = m ? Math.max(4, m / 2) : 0;
+  const cols = p.layout === 4 ? 2 : (p.layout === 2 && p.orient === 'landscape' ? 2 : 1);
+  const rows = p.layout === 4 ? 2 : (p.layout === 2 && p.orient === 'portrait' ? 2 : 1);
+  const w = (W - 2 * m - (cols - 1) * g) / cols, h = (H - 2 * m - (rows - 1) * g) / rows;
+  return Array.from({ length: p.layout }, (_, i) =>
+    ({ x: m + (i % cols) * (w + g), y: m + Math.floor(i / cols) * (h + g), w, h }));
+}
+
+/* ---------- drawing (preview and thumbnails; the PDF reuses the layout and captions) ---------- */
+const fontSpec = (name, px) => `${FONTS[name]} ${px}px "${name}", "Courier Prime", serif`;
+
+function wrap(ctx, text, max) {
+  const out = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (let word of para.split(/\s+/).filter(Boolean)) {
+      const joined = line ? line + ' ' + word : word;
+      if (ctx.measureText(joined).width <= max) { line = joined; continue; }
+      if (line) out.push(line);
+      // break words that are wider than the whole line
+      while (ctx.measureText(word).width > max && word.length > 1) {
+        let n = word.length - 1;
+        while (n > 1 && ctx.measureText(word.slice(0, n)).width > max) n--;
+        out.push(word.slice(0, n));
+        word = word.slice(n);
+      }
+      line = word;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+function layoutCaption(ctx, s, r) {
+  if (!s.text.trim()) return null;
+  const short = Math.min(r.w, r.h), px = short * SIZES[s.size], pad = short * .04;
+  ctx.font = fontSpec(s.font, px);
+  const lines = wrap(ctx, s.text.trim(), r.w - 4 * pad);
+  const lh = px * 1.2;
+  return { px, pad, lh, lines, h: lines.length * lh, w: Math.max(...lines.map(l => ctx.measureText(l).width)) };
+}
+
+/* Where the photo goes inside a cell; "below" captions take a strip off the bottom. */
+function photoRect(ctx, s, r) {
+  const cap = layoutCaption(ctx, s, r);
+  if (!cap || s.style !== 'below') return { r, cap };
+  const strip = Math.min(cap.h + 2 * cap.pad, r.h * .45);
+  return { r: { x: r.x, y: r.y, w: r.w, h: r.h - strip }, cap, strip };
+}
+
+function imageBox(s, r) {
+  const fn = s.fit === 'fill' ? Math.max : Math.min;
+  const k = fn(r.w / s.img.width, r.h / s.img.height);
+  const w = s.img.width * k, h = s.img.height * k;
+  const fill = s.fit === 'fill';
+  return { x: r.x + (r.w - w) * (fill ? s.ox : .5), y: r.y + (r.h - h) * (fill ? s.oy : .5), w, h };
+}
+
+function drawCaption(ctx, s, cell, photo, cap, strip) {
+  const { px, pad, lh, lines } = cap;
+  ctx.font = fontSpec(s.font, px);
+  ctx.textAlign = s.h;
+  ctx.textBaseline = 'middle';
+  const alignX = (left, width) => s.h === 'left' ? left : s.h === 'right' ? left + width : left + width / 2;
+
+  if (s.style === 'below') {
+    ctx.fillStyle = '#111';
+    const top = photo.y + photo.h + Math.max(0, (strip - cap.h) / 2);
+    lines.forEach((l, i) => ctx.fillText(l, alignX(cell.x + pad, cell.w - 2 * pad), top + lh * (i + .5)));
+    return;
+  }
+
+  const boxed = s.style === 'label';
+  const inner = boxed ? pad : 0;
+  const bw = cap.w + 2 * inner, bh = cap.h + 2 * inner, edge = pad * 1.5;
+  const bx = s.h === 'left' ? cell.x + edge : s.h === 'right' ? cell.x + cell.w - edge - bw : cell.x + (cell.w - bw) / 2;
+  const by = s.v === 'top' ? cell.y + edge : s.v === 'bottom' ? cell.y + cell.h - edge - bh : cell.y + (cell.h - bh) / 2;
+
+  ctx.save();
+  if (boxed) {
+    // a slightly crooked paper sticker with a hard offset shadow
+    ctx.translate(bx + bw / 2, by + bh / 2);
+    ctx.rotate(-1.5 * Math.PI / 180);
+    ctx.translate(-bx - bw / 2, -by - bh / 2);
+    const dark = s.color === '#ffffff';
+    ctx.fillStyle = '#1e3a6b';
+    ctx.fillRect(bx + pad * .35, by + pad * .35, bw, bh);
+    ctx.fillStyle = dark ? '#111' : '#fdfcf7';
+    ctx.fillRect(bx, by, bw, bh);
+  } else {
+    ctx.shadowColor = s.color === '#ffffff' ? 'rgba(0,0,0,.75)' : 'rgba(255,255,255,.8)';
+    ctx.shadowBlur = px * .25;
+  }
+  ctx.fillStyle = s.color;
+  lines.forEach((l, i) => ctx.fillText(l, alignX(bx + inner, cap.w), by + inner + lh * (i + .5)));
+  ctx.restore();
+}
+
+/* k = canvas pixels per millimetre */
+function render(canvas, p, k, { guides = false, selected = -1 } = {}) {
+  const [W, H] = sheet(p);
+  canvas.width = Math.round(W * k);
+  canvas.height = Math.round(H * k);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  cells(p).forEach((mm, i) => {
+    const cell = { x: mm.x * k, y: mm.y * k, w: mm.w * k, h: mm.h * k };
+    const s = p.slots[i];
+    const { r, cap, strip } = photoRect(ctx, s, cell);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cell.x, cell.y, cell.w, cell.h);
+    ctx.clip();
+    if (s.img) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.clip();
+      const b = imageBox(s, r);
+      ctx.drawImage(s.img, b.x, b.y, b.w, b.h);
+      if (s.dim) {
+        ctx.fillStyle = `rgba(0,0,0,${s.dim / 100})`;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      }
+      ctx.restore();
+    } else if (guides) {
+      ctx.fillStyle = '#e8e8e8';
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.fillStyle = '#777';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = fontSpec('Special Elite', Math.min(r.w, r.h) * .07);
+      ctx.fillText('Drop a photo here', r.x + r.w / 2, r.y + r.h / 2);
+    }
+    if (cap) drawCaption(ctx, s, cell, r, cap, strip);
+    ctx.restore();
+    if (guides && i === selected && p.layout > 1) {
+      ctx.strokeStyle = '#1e3a6b';
+      ctx.lineWidth = 1.2 * k;
+      ctx.setLineDash([3 * k, 2 * k]);
+      ctx.strokeRect(cell.x, cell.y, cell.w, cell.h);
+      ctx.setLineDash([]);
+    }
+  });
+}
+
+/* ---------- UI ---------- */
+function drawView() {
+  const p = page(), [W, H] = sheet(p);
+  render(view, p, PREVIEW_LONG / 297, { guides: true, selected: sel });
+  const pad = 20;
+  const fit = Math.max(.1, Math.min((stage.clientWidth - 2 * pad) / W, (stage.clientHeight - 2 * pad) / H));
+  view.style.width = W * fit + 'px';
+  view.style.height = H * fit + 'px';
+  view.style.left = (stage.clientWidth - W * fit) / 2 + 'px';
+  view.style.top = (stage.clientHeight - H * fit) / 2 + 'px';
+}
+
+function drawThumb(i) {
+  const c = sidebar.querySelectorAll('canvas')[i];
+  if (c) render(c, pages[i], 200 / 297, { guides: true });
+}
+
+let queued = false;
+function redraw() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; drawView(); drawThumb(cur); });
+}
+
+function buildSidebar() {
+  sidebar.replaceChildren();
+  pages.forEach((_, i) => {
+    const b = document.createElement('button');
+    b.className = 'thumb' + (i === cur ? ' active' : '');
+    b.append(document.createElement('canvas'));
+    const label = document.createElement('span');
+    label.textContent = 'Page ' + (i + 1);
+    b.append(label);
+    b.onclick = () => { cur = i; sel = 0; refresh(); };
+    sidebar.append(b);
+  });
+  const add = document.createElement('button');
+  add.className = 'side-btn';
+  add.textContent = '+ Page';
+  add.onclick = () => { pages.splice(cur + 1, 0, newPage(page())); cur++; sel = 0; refresh(); };
+  const del = document.createElement('button');
+  del.className = 'side-btn';
+  del.textContent = '− Page';
+  del.disabled = pages.length === 1;
+  del.onclick = () => {
+    if (page().slots.some(s => s.img || s.text) && !confirm('Delete this page with its photos and captions?')) return;
+    pages.splice(cur, 1); cur = Math.min(cur, pages.length - 1); sel = 0; refresh();
+  };
+  sidebar.append(add, del);
+  pages.forEach((_, i) => drawThumb(i));
+}
+
+function syncControls() {
+  const p = page(), s = slot();
+  const mark = (id, value) => $(id).querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === String(value)));
+  mark('orient', p.orient);
+  mark('layout', p.layout);
+  mark('margin', p.margin);
+  for (const key of ['font', 'style', 'size', 'color', 'h', 'v', 'fit']) mark(key, s[key]);
+  $('captionLabel').textContent = p.layout > 1 ? `Caption · photo ${sel + 1}` : 'Caption';
+  if ($('caption').value !== s.text) $('caption').value = s.text;
+  $('dim').value = s.dim;
+  $('dimOut').textContent = s.dim + '%';
+  const below = s.style === 'below';
+  $('v').querySelectorAll('button').forEach(b => b.disabled = below);
+  $('color').querySelectorAll('button').forEach(b => b.disabled = below);
+  $('swap').disabled = p.layout === 1;
+  $('remove').disabled = !s.img;
+}
+
+function refresh() { syncControls(); buildSidebar(); drawView(); }
+
+/* option buttons */
+function onPick(id, fn) {
+  $(id).addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    fn(b.dataset.v);
+    syncControls();
+    redraw();
+  });
+}
+onPick('orient', v => page().orient = v);
+onPick('margin', v => page().margin = Number(v));
+onPick('layout', v => {
+  const p = page(), n = Number(v);
+  // keep the photos visible when going to fewer spots
+  if (n < p.layout) p.slots.sort((a, b) => !!(b.img || b.text) - !!(a.img || a.text));
+  p.layout = n;
+  sel = Math.min(sel, n - 1);
+});
+for (const name of Object.keys(FONTS)) {
+  const b = document.createElement('button');
+  b.className = 'opt';
+  b.dataset.v = name;
+  b.textContent = name;
+  b.style.fontFamily = `"${name}", serif`;
+  $('font').append(b);
+}
+for (const key of ['font', 'style', 'size', 'color', 'h', 'v', 'fit']) {
+  onPick(key, v => {
+    const s = slot();
+    s[key] = v;
+    // a sticker reads best as dark text on paper
+    if (key === 'style' && v === 'label') s.color = '#111111';
+    if (key === 'style' && v === 'over') s.color = '#ffffff';
+    if (key === 'font') document.fonts.load(fontSpec(v, 20), s.text || 'a').then(redraw);
+  });
+}
+$('caption').addEventListener('input', (e) => {
+  const s = slot();
+  s.text = e.target.value;
+  document.fonts.load(fontSpec(s.font, 20), s.text || 'a').then(redraw);
+  redraw();
+});
+$('dim').addEventListener('input', (e) => { slot().dim = Number(e.target.value); $('dimOut').textContent = e.target.value + '%'; redraw(); });
+$('remove').onclick = () => { slot().img = slot().file = null; syncControls(); redraw(); };
+$('swap').onclick = () => {
+  const p = page(), next = (sel + 1) % p.layout;
+  [p.slots[sel], p.slots[next]] = [p.slots[next], p.slots[sel]];
+  sel = next;
+  syncControls();
+  redraw();
+};
+
+/* ---------- importing ---------- */
+async function loadImage(file) {
+  let bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = MAX_IMG / Math.max(bmp.width, bmp.height);
+  if (k < 1) {
+    const small = await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * k), resizeHeight: Math.round(bmp.height * k), resizeQuality: 'high' });
+    bmp.close();
+    bmp = small;
+  }
+  return bmp;
+}
+
+/* Fill the target spot first, then the following empty ones, adding pages as needed. */
+async function addFiles(list, target) {
+  const failed = [];
+  let pi = cur, si = 0, first = target;
+  $('status').textContent = 'Loading…';
+  for (const file of list) {
+    let img;
+    try { img = await loadImage(file); } catch { failed.push(file.name); continue; }
+    let s;
+    if (first !== null) {
+      s = pages[pi].slots[first];
+      first = null;
+    } else {
+      while (!s) {
+        if (si >= pages[pi].layout) {
+          si = 0;
+          if (++pi === pages.length) pages.push(newPage(pages[pi - 1]));
+        }
+        const c = pages[pi].slots[si++];
+        if (!c.img) s = c;
+      }
+    }
+    Object.assign(s, { img, file, ox: .5, oy: .5 });
+  }
+  $('status').textContent = failed.length ? `Couldn't read: ${failed.join(', ')} (try JPEG or PNG)` : '';
+  refresh();
+}
+
+const pick = (target) => { pickTarget = target; files.value = ''; files.click(); };
+$('import').onclick = () => pick(null);
+$('replace').onclick = () => pick(sel);
+files.onchange = () => files.files.length && addFiles([...files.files], pickTarget);
+
+function cellAt(e) {
+  const r = view.getBoundingClientRect(), [W] = sheet(page()), k = r.width / W;
+  const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+  return cells(page()).findIndex(c => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
+}
+
+window.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('over'); });
+window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) stage.classList.remove('over'); });
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  stage.classList.remove('over');
+  const list = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+  if (!list.length) return;
+  const i = e.target === view ? cellAt(e) : -1;
+  if (i >= 0) sel = i;
+  addFiles(list, i >= 0 ? i : null);
+});
+
+/* click selects a spot, dragging moves the crop */
+let drag = null;
+view.addEventListener('pointerdown', (e) => {
+  const i = cellAt(e);
+  if (i < 0) return;
+  sel = i;
+  syncControls();
+  redraw();
+  if (!slot().img) { drag = { x: e.clientX, y: e.clientY, empty: true }; return; }
+  view.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, y: e.clientY };
+});
+view.addEventListener('pointermove', (e) => {
+  if (!drag || drag.empty) return;
+  const s = slot();
+  if (s.fit !== 'fill') return;
+  const scale = view.width / view.getBoundingClientRect().width;
+  const k = view.width / sheet(page())[0], mm = cells(page())[sel];
+  const cell = { x: mm.x * k, y: mm.y * k, w: mm.w * k, h: mm.h * k };
+  const { r } = photoRect(view.getContext('2d'), s, cell);
+  const b = imageBox(s, r);
+  const move = (o, d, spare) => spare > 1 ? Math.min(1, Math.max(0, o - d / spare)) : o;
+  s.ox = move(s.ox, (e.clientX - drag.x) * scale, b.w - r.w);
+  s.oy = move(s.oy, (e.clientY - drag.y) * scale, b.h - r.h);
+  drag = { x: e.clientX, y: e.clientY };
+  redraw();
+});
+view.addEventListener('pointerup', (e) => {
+  if (drag && drag.empty && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) pick(sel);
+  drag = null;
+});
+view.addEventListener('pointercancel', () => drag = null);
+
+/* ---------- PDF ---------- */
+/*
+ * Photos are not redrawn: the JPEG data of the original file is copied into the PDF, and
+ * cropping, scaling and rotation are only instructions on how to show it. Captions are
+ * transparent 300 dpi images laid on top.
+ */
+
+/* Reads a JPEG's size, colours and orientation, and drops everything that is not the picture
+   itself (EXIF incl. GPS, XMP, and extras appended after the image, e.g. a motion-photo video).
+   The compressed pixels are copied byte for byte. Returns null if a PDF can't take it as is. */
+function readJpeg(d) {
+  if (d[0] !== 0xFF || d[1] !== 0xD8) return null;
+  const u16 = (i) => d[i] << 8 | d[i + 1];
+  const tag = (i, t) => [...t].every((c, n) => d[i + n] === c.charCodeAt(0));
+  const keep = [d.subarray(0, 2)], icc = [];
+  let i = 2, width = 0, height = 0, channels = 0, orientation = 1;
+
+  while (i + 1 < d.length) {
+    if (d[i] !== 0xFF) return null;
+    const m = d[i + 1];
+    if (m === 0xFF) { i++; continue; }                        // padding
+    if (m === 0xD9) { keep.push(d.subarray(i, i + 2)); break; }  // end of the picture
+    const next = i + 2 + u16(i + 2);
+    if (next > d.length) return null;
+
+    if (m === 0xE1 && tag(i + 4, 'Exif')) {
+      const t = i + 10, le = d[t] === 0x49;
+      const r16 = (o) => le ? d[o] | d[o + 1] << 8 : u16(o);
+      const r32 = (o) => le ? r16(o) + r16(o + 2) * 65536 : r16(o) * 65536 + r16(o + 2);
+      const ifd = t + r32(t + 4);
+      for (let e = 0; e < r16(ifd); e++) {
+        const o = ifd + 2 + e * 12;
+        if (r16(o) === 0x0112) orientation = r16(o + 8);
+      }
+    }
+    const isIcc = m === 0xE2 && tag(i + 4, 'ICC_PROFILE');
+    if (isIcc) icc[d[i + 16] - 1] = d.subarray(i + 18, next);
+    if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) {
+      if (m > 0xC2 || d[i + 4] !== 8) return null;            // only ordinary 8-bit JPEG
+      height = u16(i + 5); width = u16(i + 7); channels = d[i + 9];
+    }
+
+    let end = next;
+    if (m === 0xDA) {                                         // skip over the compressed data
+      while (end + 1 < d.length && !(d[end] === 0xFF && d[end + 1] !== 0 && (d[end + 1] < 0xD0 || d[end + 1] > 0xD7))) end++;
+    }
+    if (!(m === 0xE1 || m === 0xED || m === 0xFE || (m === 0xE2 && !isIcc))) keep.push(d.subarray(i, end));
+    i = end;
+  }
+  if (!width || (channels !== 1 && channels !== 3)) return null;
+  return {
+    data: new Blob(keep), width, height, channels,
+    orientation: orientation >= 1 && orientation <= 8 ? orientation : 1,
+    icc: icc.length ? new Blob(Array.from(icc)) : null
+  };
+}
+
+/* PNG, HEIC, WebP, CMYK... have to be converted, but at their full resolution. */
+async function toJpeg(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const c = document.createElement('canvas');
+  c.width = bmp.width; c.height = bmp.height;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close();
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', .95));
+  const jpg = blob && readJpeg(new Uint8Array(await blob.arrayBuffer()));
+  if (!jpg) throw new Error(`could not convert ${file.name} (is it too large?)`);
+  return jpg;
+}
+
+/* How a point of the stored picture (x right, y down, 0..1) lands on screen, per EXIF orientation. */
+const ORIENT = [null,
+  (x, y) => [x, y], (x, y) => [1 - x, y], (x, y) => [1 - x, 1 - y], (x, y) => [x, 1 - y],
+  (x, y) => [y, x], (x, y) => [1 - y, x], (x, y) => [1 - y, 1 - x], (x, y) => [y, 1 - x]
+];
+
+const deflate = async (bytes) =>
+  new Blob([await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()]);
+
+function pdfWriter() {
+  const enc = new TextEncoder(), parts = [], offsets = [];
+  let length = 0, count = 2;                                  // objects 1 and 2 are written last
+  const put = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); length += b.size ?? b.length; };
+  put('%PDF-1.6\n');
+  put(new Uint8Array([37, 226, 227, 207, 211, 10]));          // binary marker
+
+  const write = (n, dict, stream) => {
+    offsets[n] = length;
+    put(`${n} 0 obj\n`);
+    if (stream === undefined) put(dict + '\n');
+    else {
+      put(`<< ${dict} /Length ${stream.size ?? enc.encode(stream).length} >>\nstream\n`);
+      put(stream);
+      put('\nendstream\n');
+    }
+    put('endobj\n');
+    return n;
+  };
+  return {
+    add: (dict, stream) => write(++count, dict, stream),
+    finish(kids) {
+      write(1, '<< /Type /Catalog /Pages 2 0 R >>');
+      write(2, `<< /Type /Pages /Count ${kids.length} /Kids [${kids.map(n => `${n} 0 R`).join(' ')}] >>`);
+      const xref = length;
+      put(`xref\n0 ${count + 1}\n0000000000 65535 f \n`);
+      for (let n = 1; n <= count; n++) put(String(offsets[n]).padStart(10, '0') + ' 00000 n \n');
+      put(`trailer\n<< /Size ${count + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+      return new Blob(parts, { type: 'application/pdf' });
+    }
+  };
+}
+
+async function addPhoto(pdf, file) {
+  const jpg = readJpeg(new Uint8Array(await file.arrayBuffer())) || await toJpeg(file);
+  const device = jpg.channels === 1 ? '/DeviceGray' : '/DeviceRGB';
+  let space = device;
+  if (jpg.icc) {                                              // e.g. Display P3 from phones
+    const icc = pdf.add(`/N ${jpg.channels} /Alternate ${device}`, jpg.icc);
+    space = `[/ICCBased ${icc} 0 R]`;
+  }
+  const ref = pdf.add(`/Type /XObject /Subtype /Image /Width ${jpg.width} /Height ${jpg.height} /ColorSpace ${space} /BitsPerComponent 8 /Filter /DCTDecode`, jpg.data);
+  return { ref, orientation: jpg.orientation };
+}
+
+/* A caption as an image with transparency, covering just its cell. */
+async function addCaption(pdf, s, cell, photo, cap, strip) {
+  const x = Math.floor(cell.x), y = Math.floor(cell.y);
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(cell.x + cell.w) - x;
+  c.height = Math.ceil(cell.y + cell.h) - y;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.translate(-x, -y);
+  drawCaption(ctx, s, cell, photo, cap, strip);
+  const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
+  const rgb = new Uint8Array(c.width * c.height * 3), alpha = new Uint8Array(c.width * c.height);
+  for (let i = 0; i < alpha.length; i++) {
+    alpha[i] = rgba[i * 4 + 3];
+    if (alpha[i]) rgb.set(rgba.subarray(i * 4, i * 4 + 3), i * 3);
+  }
+  const image = `/Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /BitsPerComponent 8 /Filter /FlateDecode`;
+  const mask = pdf.add(`${image} /ColorSpace /DeviceGray`, await deflate(alpha));
+  const ref = pdf.add(`${image} /ColorSpace /DeviceRGB /SMask ${mask} 0 R`, await deflate(rgb));
+  return { ref, box: { x, y, w: c.width, h: c.height } };
+}
+
+async function makePdf() {
+  // make sure every font and glyph subset (e.g. háčky) is there before rasterising
+  await Promise.all(pages.flatMap(p => p.slots.slice(0, p.layout))
+    .filter(s => s.text).map(s => document.fonts.load(fontSpec(s.font, 20), s.text)));
+  // blank pages are left out
+  const used = pages.filter(p => p.slots.slice(0, p.layout).some(s => s.img || s.text.trim()));
+  if (!used.length) return null;
+
+  const pdf = pdfWriter(), photos = new Map(), kids = [];
+  const measure = document.createElement('canvas').getContext('2d');
+  const k = DPI / 25.4;                                       // layout is computed in 300 dpi pixels
+  const num = (v) => +(v * 72 / DPI).toFixed(4);              // ...and written in PDF points
+
+  for (const [i, p] of used.entries()) {
+    $('status').textContent = `Building page ${i + 1} of ${used.length}…`;
+    const [W, H] = sheet(p).map(mm => mm * k);
+    // PDF counts y from the bottom of the page
+    const rect = (r) => `${num(r.x)} ${num(H - r.y - r.h)} ${num(r.w)} ${num(r.h)}`;
+    const ops = [], xobjects = [], states = new Map();
+
+    for (const [n, mm] of cells(p).entries()) {
+      const s = p.slots[n];
+      const cell = { x: mm.x * k, y: mm.y * k, w: mm.w * k, h: mm.h * k };
+      const { r, cap, strip } = photoRect(measure, s, cell);
+
+      if (s.img) {
+        if (!photos.has(s.file)) photos.set(s.file, await addPhoto(pdf, s.file));
+        const photo = photos.get(s.file), b = imageBox(s, r);
+        const at = (x, y) => {
+          const [u, v] = ORIENT[photo.orientation](x, y);
+          return [b.x + u * b.w, H - b.y - v * b.h];
+        };
+        // corners of the stored picture: bottom left, bottom right, top left
+        const o = at(0, 1), right = at(1, 1), up = at(0, 0);
+        const matrix = [right[0] - o[0], right[1] - o[1], up[0] - o[0], up[1] - o[1], o[0], o[1]].map(num);
+        xobjects.push(`/P${n} ${photo.ref} 0 R`);
+        ops.push(`q ${rect(r)} re W n`, `q ${matrix.join(' ')} cm /P${n} Do Q`);
+        if (s.dim) {
+          states.set(`D${s.dim}`, `<< /ca ${s.dim / 100} >>`);
+          ops.push(`q /D${s.dim} gs 0 g ${rect(b)} re f Q`);
+        }
+        ops.push('Q');
+      }
+      if (cap) {
+        const c = await addCaption(pdf, s, cell, r, cap, strip);
+        xobjects.push(`/C${n} ${c.ref} 0 R`);
+        ops.push(`q ${rect(cell)} re W n q ${num(c.box.w)} 0 0 ${num(c.box.h)} ${num(c.box.x)} ${num(H - c.box.y - c.box.h)} cm /C${n} Do Q Q`);
+      }
+    }
+    const content = pdf.add('', ops.join('\n'));
+    const gs = [...states].map(([name, dict]) => `/${name} ${dict}`).join(' ');
+    kids.push(pdf.add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(W)} ${num(H)}] /Contents ${content} 0 R /Resources << /XObject << ${xobjects.join(' ')} >> /ExtGState << ${gs} >> >> >>`));
+  }
+  return pdf.finish(kids);
+}
+
+$('download').onclick = async () => {
+  $('download').disabled = true;
+  try {
+    const pdf = await makePdf();
+    if (!pdf) { $('status').textContent = 'Add a photo or a caption first.'; return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(pdf);
+    a.download = 'little-photo-page.pdf';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $('status').textContent = `PDF ready (${(pdf.size / 1e6).toFixed(1)} MB). Print it at 100 % / "actual size".`;
+  } catch (err) {
+    $('status').textContent = 'PDF failed: ' + err.message;
+  } finally {
+    $('download').disabled = false;
+  }
+};
+
+window.addEventListener('beforeunload', (e) => {
+  if (pages.some(p => p.slots.some(s => s.img || s.text))) e.preventDefault();
+});
+new ResizeObserver(() => drawView()).observe(stage);
+document.fonts.addEventListener('loadingdone', () => { drawView(); pages.forEach((_, i) => drawThumb(i)); });
+document.fonts.load('20px "Special Elite"').then(redraw);
+refresh();
+</script>
+</body>
+</html>

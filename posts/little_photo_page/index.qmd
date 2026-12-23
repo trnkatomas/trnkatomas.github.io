@@ -1,0 +1,41 @@
+---
+title: "Little Photo Page: 1, 2 or 4 photos on an A4 sheet"
+author: "Tomáš Trnka"
+date: "2026-12-23"
+categories: [tools, photography, zines, programming]
+format: html
+---
+
+Sometimes I just want to print a few photos with a nice caption on a sheet of paper, without opening a proper image editor. So here is a tiny tool that does that: put 1, 2 or 4 photos on an A4 page, write something next to them and download a PDF.
+
+## Credit where it's due
+
+The idea and the look come from [**Dirty Little Zine**](https://www.dirtylittlezine.com/), a lovely free zine maker by Rick ([filmrick](https://filmrick.com)). The black header, the page strip on the left, the typewriter captions and the hard little shadows are all modelled on it. It does something more ambitious – a whole 8-page zine folded from one sheet – so if that's what you're after, go and use the original (and consider [supporting it](https://buymeacoffee.com/filmrick)).
+
+My version is a much simpler, independent take with its own code, built with the help of [Claude Code](https://claude.ai/code).
+
+## Try it
+
+::: {.column-page}
+```{=html}
+<iframe src="app.html" title="Little Photo Page" width="100%" height="860px" style="border:1px solid #0a0a0a;"></iframe>
+```
+:::
+
+[Open it full screen](app.html){target="_blank"} – it is much more comfortable that way.
+
+## How to use it
+
+1. **Import photos** or drop them onto the page. Extra photos spill over to new pages.
+2. Pick **1, 2 or 4** photos per page, portrait or landscape, and the margin.
+3. Click a photo to select it. Drag it to choose the crop, or switch to **Fit** to keep the whole frame.
+4. Write a caption: printed **on the photo**, as a crooked **sticker**, or in a strip **below**.
+5. **Download PDF** and print it at 100 % ("actual size"). Most home printers can't print to the very edge, so keep some margin unless yours does borderless.
+
+## Everything stays in your browser
+
+There is no server: photos are read, laid out and turned into a PDF on your own machine. The only thing loaded from outside are the fonts from Google Fonts. The PDF is written by a bit of hand-made JavaScript, so no PDF library is needed. Your JPEGs are **not resized or recompressed**: their image data goes into the PDF as it is, and cropping and scaling are only instructions on how to show it. Captions are laid on top at 300 dpi. The whole thing is [a single HTML file](https://github.com/trnkatomas/trnkatomas.github.io/blob/main/posts/little_photo_page/app.html){target="_blank"}.
+
+Two consequences: the PDF is about as big as your photos, and the parts you cropped away are still inside it. Camera metadata (including GPS location) and extras such as motion-photo videos are left out. Other formats (PNG, HEIC, WebP) are converted to JPEG at full resolution.
+
+Nothing is saved, so download your PDF before closing the tab. HEIC photos from iPhones only open in browsers that can read them (Safari can); otherwise convert them to JPEG first.
