@@ -28,9 +28,13 @@ My version is a much simpler, independent take with its own code, built with the
 
 1. **Import photos** or drop them onto the page. Extra photos spill over to new pages.
 2. Pick **1, 2 or 4** photos per page, portrait or landscape, and the margin.
-3. Click a photo to select it. Drag it to choose the crop, or switch to **Fit** to keep the whole frame.
+3. Click a photo to select it. Drag it to choose the crop, or switch to **Fit** to keep the whole frame. **Rotate** turns a photo and its caption by 90°, so one page can mix upright and sideways pictures.
 4. Write a caption: printed **on the photo**, as a crooked **sticker**, or in a strip **below**.
 5. **Download PDF** and print it at 100 % ("actual size"). Most home printers can't print to the very edge, so keep some margin unless yours does borderless.
+
+## A guide for a paper album
+
+**Album guide** makes a second PDF with the same pages and spots, but with small previews, your captions and the day each photo was taken – handy to have next to you while gluing the prints into an album. The date comes from the camera data in the photo, or from a file name like `PXL_20260407_…`; if there is neither, the guide says *date unknown*.
 
 ## Everything stays in your browser
 

@@ -88,6 +88,7 @@
       <button data-v="portrait">A4 ▯</button>
       <button data-v="landscape">A4 ▭</button>
     </div>
+    <button class="hbtn" id="guide" title="Small previews and photo dates, laid out like your pages">↓ Album guide</button>
     <button class="hbtn primary" id="download">↓ Download PDF</button>
   </div>
 </header>
@@ -134,6 +135,7 @@
         <div class="group" id="fit"><span class="label">Photo</span>
           <button class="opt" data-v="fill">Fill</button><button class="opt" data-v="fit">Fit</button>
         </div>
+        <div class="group"><button class="opt" id="rotate" title="Turn this photo and its caption by 90°">⟳ Rotate</button></div>
         <div class="group"><label class="label" for="dim">Darken <output id="dimOut">0%</output></label><input type="range" id="dim" min="0" max="70" step="5"></div>
         <div class="group">
           <button class="opt" id="replace">Choose photo</button>
@@ -160,7 +162,7 @@ const DPI = 300, PREVIEW_LONG = 1400;
 const MAX_IMG = 4000;   // size of the on-screen copy only; the PDF uses the original file
 
 const newSlot = () => ({ img: null, file: null, ox: .5, oy: .5, text: '', font: 'Special Elite', size: 'm',
-  color: '#ffffff', style: 'over', h: 'center', v: 'bottom', fit: 'fill', dim: 0 });
+  color: '#ffffff', style: 'over', h: 'center', v: 'bottom', fit: 'fill', dim: 0, rot: 0 });
 const newPage = (from) => ({ orient: from ? from.orient : 'portrait', layout: from ? from.layout : 1,
   margin: from ? from.margin : 8, slots: [newSlot(), newSlot(), newSlot(), newSlot()] });
 
@@ -182,6 +184,13 @@ function cells(p) {
   const w = (W - 2 * m - (cols - 1) * g) / cols, h = (H - 2 * m - (rows - 1) * g) / rows;
   return Array.from({ length: p.layout }, (_, i) =>
     ({ x: m + (i % cols) * (w + g), y: m + Math.floor(i / cols) * (h + g), w, h }));
+}
+
+/* A turned spot is laid out as if it were upright: same centre, width and height swapped.
+   Photo and caption are then rotated together by s.rot degrees. */
+function turned(cell, rot) {
+  if (rot % 180 === 0) return cell;
+  return { x: cell.x + (cell.w - cell.h) / 2, y: cell.y + (cell.h - cell.w) / 2, w: cell.h, h: cell.w };
 }
 
 /* ---------- drawing (preview and thumbnails; the PDF reuses the layout and captions) ---------- */
@@ -287,11 +296,15 @@ function render(canvas, p, k, { guides = false, selected = -1 } = {}) {
   cells(p).forEach((mm, i) => {
     const cell = { x: mm.x * k, y: mm.y * k, w: mm.w * k, h: mm.h * k };
     const s = p.slots[i];
-    const { r, cap, strip } = photoRect(ctx, s, cell);
+    const up = turned(cell, s.rot);
+    const { r, cap, strip } = photoRect(ctx, s, up);
     ctx.save();
     ctx.beginPath();
     ctx.rect(cell.x, cell.y, cell.w, cell.h);
     ctx.clip();
+    ctx.translate(cell.x + cell.w / 2, cell.y + cell.h / 2);
+    ctx.rotate(s.rot * Math.PI / 180);
+    ctx.translate(-cell.x - cell.w / 2, -cell.y - cell.h / 2);
     if (s.img) {
       ctx.save();
       ctx.beginPath();
@@ -313,7 +326,7 @@ function render(canvas, p, k, { guides = false, selected = -1 } = {}) {
       ctx.font = fontSpec('Special Elite', Math.min(r.w, r.h) * .07);
       ctx.fillText('Drop a photo here', r.x + r.w / 2, r.y + r.h / 2);
     }
-    if (cap) drawCaption(ctx, s, cell, r, cap, strip);
+    if (cap) drawCaption(ctx, s, up, r, cap, strip);
     ctx.restore();
     if (guides && i === selected && p.layout > 1) {
       ctx.strokeStyle = '#1e3a6b';
@@ -393,6 +406,7 @@ function syncControls() {
   $('color').querySelectorAll('button').forEach(b => b.disabled = below);
   $('swap').disabled = p.layout === 1;
   $('remove').disabled = !s.img;
+  $('rotate').disabled = !s.img && !s.text.trim();
 }
 
 function refresh() { syncControls(); buildSidebar(); drawView(); }
@@ -437,10 +451,12 @@ for (const key of ['font', 'style', 'size', 'color', 'h', 'v', 'fit']) {
 $('caption').addEventListener('input', (e) => {
   const s = slot();
   s.text = e.target.value;
+  $('rotate').disabled = !s.img && !s.text.trim();
   document.fonts.load(fontSpec(s.font, 20), s.text || 'a').then(redraw);
   redraw();
 });
 $('dim').addEventListener('input', (e) => { slot().dim = Number(e.target.value); $('dimOut').textContent = e.target.value + '%'; redraw(); });
+$('rotate').onclick = () => { slot().rot = (slot().rot + 90) % 360; redraw(); };
 $('remove').onclick = () => { slot().img = slot().file = null; syncControls(); redraw(); };
 $('swap').onclick = () => {
   const p = page(), next = (sel + 1) % p.layout;
@@ -484,7 +500,7 @@ async function addFiles(list, target) {
         if (!c.img) s = c;
       }
     }
-    Object.assign(s, { img, file, ox: .5, oy: .5 });
+    Object.assign(s, { img, file, ox: .5, oy: .5, rot: 0 });
   }
   $('status').textContent = failed.length ? `Couldn't read: ${failed.join(', ')} (try JPEG or PNG)` : '';
   refresh();
@@ -532,11 +548,12 @@ view.addEventListener('pointermove', (e) => {
   const scale = view.width / view.getBoundingClientRect().width;
   const k = view.width / sheet(page())[0], mm = cells(page())[sel];
   const cell = { x: mm.x * k, y: mm.y * k, w: mm.w * k, h: mm.h * k };
-  const { r } = photoRect(view.getContext('2d'), s, cell);
+  const { r } = photoRect(view.getContext('2d'), s, turned(cell, s.rot));
   const b = imageBox(s, r);
   const move = (o, d, spare) => spare > 1 ? Math.min(1, Math.max(0, o - d / spare)) : o;
-  s.ox = move(s.ox, (e.clientX - drag.x) * scale, b.w - r.w);
-  s.oy = move(s.oy, (e.clientY - drag.y) * scale, b.h - r.h);
+  const a = s.rot * Math.PI / 180, dx = (e.clientX - drag.x) * scale, dy = (e.clientY - drag.y) * scale;
+  s.ox = move(s.ox, dx * Math.cos(a) + dy * Math.sin(a), b.w - r.w);
+  s.oy = move(s.oy, dy * Math.cos(a) - dx * Math.sin(a), b.h - r.h);
   drag = { x: e.clientX, y: e.clientY };
   redraw();
 });
@@ -694,12 +711,14 @@ async function addCaption(pdf, s, cell, photo, cap, strip) {
   return { ref, box: { x, y, w: c.width, h: c.height } };
 }
 
+const usedPages = () => pages.filter(p => p.slots.slice(0, p.layout).some(s => s.img || s.text.trim()));
+
 async function makePdf() {
   // make sure every font and glyph subset (e.g. háčky) is there before rasterising
   await Promise.all(pages.flatMap(p => p.slots.slice(0, p.layout))
     .filter(s => s.text).map(s => document.fonts.load(fontSpec(s.font, 20), s.text)));
   // blank pages are left out
-  const used = pages.filter(p => p.slots.slice(0, p.layout).some(s => s.img || s.text.trim()));
+  const used = usedPages();
   if (!used.length) return null;
 
   const pdf = pdfWriter(), photos = new Map(), kids = [];
@@ -717,7 +736,12 @@ async function makePdf() {
     for (const [n, mm] of cells(p).entries()) {
       const s = p.slots[n];
       const cell = { x: mm.x * k, y: mm.y * k, w: mm.w * k, h: mm.h * k };
-      const { r, cap, strip } = photoRect(measure, s, cell);
+      const up = turned(cell, s.rot);
+      const { r, cap, strip } = photoRect(measure, s, up);
+      // rotate everything in this spot about its centre (PDF angles run the other way)
+      const a = -s.rot * Math.PI / 180, cos = Math.round(Math.cos(a)), sin = Math.round(Math.sin(a));
+      const cx = num(cell.x + cell.w / 2), cy = num(H - cell.y - cell.h / 2);
+      ops.push(`q ${cos} ${sin} ${-sin} ${cos} ${+(cx - cos * cx + sin * cy).toFixed(4)} ${+(cy - sin * cx - cos * cy).toFixed(4)} cm`);
 
       if (s.img) {
         if (!photos.has(s.file)) photos.set(s.file, await addPhoto(pdf, s.file));
@@ -738,10 +762,11 @@ async function makePdf() {
         ops.push('Q');
       }
       if (cap) {
-        const c = await addCaption(pdf, s, cell, r, cap, strip);
+        const c = await addCaption(pdf, s, up, r, cap, strip);
         xobjects.push(`/C${n} ${c.ref} 0 R`);
-        ops.push(`q ${rect(cell)} re W n q ${num(c.box.w)} 0 0 ${num(c.box.h)} ${num(c.box.x)} ${num(H - c.box.y - c.box.h)} cm /C${n} Do Q Q`);
+        ops.push(`q ${rect(up)} re W n q ${num(c.box.w)} 0 0 ${num(c.box.h)} ${num(c.box.x)} ${num(H - c.box.y - c.box.h)} cm /C${n} Do Q Q`);
       }
+      ops.push('Q');
     }
     const content = pdf.add('', ops.join('\n'));
     const gs = [...states].map(([name, dict]) => `/${name} ${dict}`).join(' ');
@@ -750,23 +775,155 @@ async function makePdf() {
   return pdf.finish(kids);
 }
 
-$('download').onclick = async () => {
-  $('download').disabled = true;
+/* ---------- album guide ---------- */
+/* The same pages and spots, but with small previews and the day each photo was taken,
+   as a cheat sheet for putting together a paper album. */
+const GUIDE_DPI = 150, THUMB = .45;   // preview size as a share of the real print
+
+/* "Date taken" from the EXIF data (JPEG and HEIC), otherwise from a camera-style file name. */
+function exifDate(d) {
+  for (let t = 0; t + 16 < Math.min(d.length, 4e6); t++) {
+    // look for "Exif\0\0" followed by a TIFF header
+    if (d[t] !== 0x45 || d[t + 1] !== 0x78 || d[t + 2] !== 0x69 || d[t + 3] !== 0x66 || d[t + 4] || d[t + 5]) continue;
+    const base = t + 6, le = d[base] === 0x49;
+    if (!le && d[base] !== 0x4D) continue;
+    const r16 = (o) => le ? d[o] | d[o + 1] << 8 : d[o] << 8 | d[o + 1];
+    const r32 = (o) => le ? r16(o) + r16(o + 2) * 65536 : r16(o) * 65536 + r16(o + 2);
+    const tags = {};
+    const readIfd = (o) => {
+      if (o + 2 > d.length) return;
+      for (let e = 0; e < r16(o); e++) {
+        const at = o + 2 + e * 12;
+        if (at + 12 > d.length) return;
+        const tag = r16(at);
+        if (tag === 0x8769) readIfd(base + r32(at + 8));
+        if (tag === 0x9003 || tag === 0x9004 || tag === 0x0132) {
+          const from = base + r32(at + 8);
+          tags[tag] = String.fromCharCode(...d.subarray(from, from + 10));
+        }
+      }
+    };
+    readIfd(base + r32(base + 4));
+    // original capture first; 0x0132 is only the last modification
+    return tags[0x9003] || tags[0x9004] || tags[0x0132] || null;
+  }
+  return null;
+}
+
+async function photoDate(file) {
+  const fromName = file.name.match(/(?<!\d)((?:19|20)\d\d)[-_]?(0[1-9]|1[0-2])[-_]?(0[1-9]|[12]\d|3[01])(?!\d)/);
+  const exif = exifDate(new Uint8Array(await file.arrayBuffer()));
+  const m = (exif && exif.match(/^((?:19|20)\d\d):(\d\d):(\d\d)/)) || fromName;
+  if (!m) return 'date unknown';
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function drawGuide(canvas, p, dates, number) {
+  const k = GUIDE_DPI / 25.4, [W, H] = sheet(p);
+  canvas.width = Math.round(W * k);
+  canvas.height = Math.round(H * k);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  cells(p).forEach((mm, i) => {
+    const cell = { x: mm.x * k, y: mm.y * k, w: mm.w * k, h: mm.h * k };
+    const s = p.slots[i];
+    ctx.strokeStyle = '#bbb';
+    ctx.lineWidth = .3 * k;
+    ctx.setLineDash([2 * k, 1.5 * k]);
+    // pulled in a little so the outline still prints with no margin
+    const inset = p.margin ? 0 : 4 * k;
+    ctx.strokeRect(cell.x + inset, cell.y + inset, cell.w - 2 * inset, cell.h - 2 * inset);
+    ctx.setLineDash([]);
+    if (!s.img && !s.text.trim()) return;
+
+    // same crop as the print, only smaller
+    const { r } = photoRect(ctx, s, turned(cell, s.rot));
+    const tw = r.w * THUMB, th = r.h * THUMB;
+    const high = s.rot % 180 ? tw : th;   // height on the page once turned
+    let y = cell.y + cell.h * .14;
+    if (s.img) {
+      ctx.save();
+      ctx.translate(cell.x + cell.w / 2, y + high / 2);
+      ctx.rotate(s.rot * Math.PI / 180);
+      const thumb = { x: -tw / 2, y: -th / 2, w: tw, h: th };
+      ctx.beginPath();
+      ctx.rect(thumb.x, thumb.y, thumb.w, thumb.h);
+      ctx.clip();
+      const b = imageBox(s, thumb);
+      ctx.drawImage(s.img, b.x, b.y, b.w, b.h);
+      ctx.restore();
+      y += high + 4 * k;
+      ctx.fillStyle = '#111';
+      ctx.font = fontSpec('Courier Prime', 4.2 * k);
+      ctx.fillText(dates.get(s.file), cell.x + cell.w / 2, y);
+      y += 7 * k;
+    }
+    if (s.text.trim()) {
+      ctx.fillStyle = '#555';
+      ctx.font = fontSpec('Courier Prime', 3.4 * k);
+      const room = Math.max(1, Math.floor((cell.y + cell.h - 3 * k - y) / (4.4 * k)));
+      const lines = wrap(ctx, s.text.trim(), cell.w - 10 * k);
+      if (lines.length > room) lines.splice(room - 1, Infinity, lines[room - 1] + '…');
+      lines.forEach((l, n) => ctx.fillText(l, cell.x + cell.w / 2, y + n * 4.4 * k));
+    }
+  });
+
+  ctx.fillStyle = '#999';
+  ctx.font = fontSpec('Courier Prime', 3 * k);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`Page ${number}`, canvas.width / 2, canvas.height - Math.max(p.margin / 2, 2) * k);
+}
+
+async function makeGuide() {
+  const used = usedPages();
+  if (!used.length) return null;
+  const slots = used.flatMap(p => p.slots.slice(0, p.layout));
+  const dates = new Map();
+  for (const s of slots) if (s.img && !dates.has(s.file)) dates.set(s.file, await photoDate(s.file));
+  const allText = [...dates.values(), ...slots.map(s => s.text), 'Page …'].join(' ');
+  await document.fonts.load(fontSpec('Courier Prime', 20), allText);
+
+  const canvas = document.createElement('canvas'), pdf = pdfWriter(), kids = [];
+  for (const [i, p] of used.entries()) {
+    $('status').textContent = `Building guide page ${i + 1} of ${used.length}…`;
+    drawGuide(canvas, p, dates, i + 1);
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', .9));
+    if (!blob) throw new Error('the browser could not render the page');
+    const image = pdf.add(`/Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`, blob);
+    const [w, h] = sheet(p).map(mm => (mm * 72 / 25.4).toFixed(2));
+    const content = pdf.add('', `q ${w} 0 0 ${h} 0 0 cm /Im Do Q`);
+    kids.push(pdf.add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Contents ${content} 0 R /Resources << /XObject << /Im ${image} 0 R >> >> >>`));
+  }
+  return pdf.finish(kids);
+}
+
+async function save(button, make, filename, done) {
+  button.disabled = true;
   try {
-    const pdf = await makePdf();
+    const pdf = await make();
     if (!pdf) { $('status').textContent = 'Add a photo or a caption first.'; return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(pdf);
-    a.download = 'little-photo-page.pdf';
+    a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    $('status').textContent = `PDF ready (${(pdf.size / 1e6).toFixed(1)} MB). Print it at 100 % / "actual size".`;
+    $('status').textContent = done((pdf.size / 1e6).toFixed(1));
   } catch (err) {
     $('status').textContent = 'PDF failed: ' + err.message;
   } finally {
-    $('download').disabled = false;
+    button.disabled = false;
   }
-};
+}
+
+$('download').onclick = () => save($('download'), makePdf, 'little-photo-page.pdf',
+  (mb) => `PDF ready (${mb} MB). Print it at 100 % / "actual size".`);
+$('guide').onclick = () => save($('guide'), makeGuide, 'little-photo-page-guide.pdf',
+  (mb) => `Album guide ready (${mb} MB).`);
 
 window.addEventListener('beforeunload', (e) => {
   if (pages.some(p => p.slots.some(s => s.img || s.text))) e.preventDefault();
