@@ -53,6 +53,7 @@
 
   .bar { background: var(--bar); padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
   .panel { background: var(--sidebar); padding: 12px 16px; max-height: 44%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  [hidden] { display: none !important; }
   .group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   .label { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
   .opt { background: #fff; color: var(--text); border: 1px solid var(--text); border-radius: 2px; padding: 5px 10px; font-size: .75rem; }
@@ -104,6 +105,11 @@
       </div>
       <div class="group" id="margin"><span class="label">Margin</span>
         <button class="opt" data-v="0">None</button><button class="opt" data-v="8">Thin</button><button class="opt" data-v="16">Wide</button>
+      </div>
+      <div class="group" id="mergeGroup" hidden><span class="label">Merge</span>
+        <button class="opt" id="mergeAcross" title="Join the selected spot with the one beside it">↔ Beside</button>
+        <button class="opt" id="mergeDown" title="Join the selected spot with the one above or below">↕ Above/below</button>
+        <button class="opt" id="split">Split</button>
       </div>
       <span id="status" role="status"></span>
     </div>
@@ -164,7 +170,7 @@ const MAX_IMG = 4000;   // size of the on-screen copy only; the PDF uses the ori
 const newSlot = () => ({ img: null, file: null, ox: .5, oy: .5, text: '', font: 'Special Elite', size: 'm',
   color: '#ffffff', style: 'over', h: 'center', v: 'bottom', fit: 'fill', dim: 0, rot: 0 });
 const newPage = (from) => ({ orient: from ? from.orient : 'portrait', layout: from ? from.layout : 1,
-  margin: from ? from.margin : 8, slots: [newSlot(), newSlot(), newSlot(), newSlot()] });
+  margin: from ? from.margin : 8, merge: from ? from.merge : null, slots: [newSlot(), newSlot(), newSlot(), newSlot()] });
 
 const pages = [newPage()];
 let cur = 0, sel = 0, pickTarget = null;
@@ -177,13 +183,55 @@ const slot = () => page().slots[sel];
 /* ---------- geometry (millimetres) ---------- */
 const sheet = (p) => p.orient === 'portrait' ? [210, 297] : [297, 210];
 
+/* In the 4-photo layout two neighbouring A6 quarters can be joined into one A5 spot.
+   Quarters are numbered 0 1 / 2 3; each list says which quarters every spot covers. */
+const MERGES = {
+  top:    [[0, 1], [2], [3]],
+  bottom: [[0], [1], [2, 3]],
+  left:   [[0, 2], [1], [3]],
+  right:  [[0], [1, 3], [2]]
+};
+const spots = (p) => p.merge ? 3 : p.layout;   // how many photos the page shows
+
 function cells(p) {
   const [W, H] = sheet(p), m = p.margin, g = m ? Math.max(4, m / 2) : 0;
   const cols = p.layout === 4 ? 2 : (p.layout === 2 && p.orient === 'landscape' ? 2 : 1);
   const rows = p.layout === 4 ? 2 : (p.layout === 2 && p.orient === 'portrait' ? 2 : 1);
   const w = (W - 2 * m - (cols - 1) * g) / cols, h = (H - 2 * m - (rows - 1) * g) / rows;
-  return Array.from({ length: p.layout }, (_, i) =>
+  const grid = Array.from({ length: p.layout }, (_, i) =>
     ({ x: m + (i % cols) * (w + g), y: m + Math.floor(i / cols) * (h + g), w, h }));
+  if (!p.merge) return grid;
+  return MERGES[p.merge].map(group => {
+    const a = grid[group[0]], b = grid[group[group.length - 1]];
+    return { x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y };
+  });
+}
+
+/* Join the selected quarter with its neighbour. Nothing is thrown away: if both halves
+   had a photo, the other one waits in the hidden fourth slot until the spot is split. */
+function merge(p, kind) {
+  const groups = MERGES[kind], used = (s) => !!(s.img || s.text.trim());
+  const pair = groups.find(g => g.length === 2);
+  const keep = pair.includes(sel) && used(p.slots[sel]) ? sel : (pair.find(q => used(p.slots[q])) ?? pair[0]);
+  const spare = pair.find(q => q !== keep);
+  const next = groups.map(g => p.slots[g.length === 2 ? keep : g[0]]);
+  p.slots = [...next, p.slots[spare]];
+  p.merge = kind;
+  p.keep = keep;   // so that Split puts both halves back where they were
+  sel = groups.indexOf(pair);
+}
+
+function split(p) {
+  if (!p.merge) return;
+  const groups = MERGES[p.merge], quarters = [];
+  groups.forEach((g, i) => quarters[g[0]] = p.slots[i]);
+  const at = groups.findIndex(g => g.length === 2), pair = groups[at];
+  const keep = pair.includes(p.keep) ? p.keep : pair[0];
+  quarters[keep] = p.slots[at];
+  quarters[pair.find(q => q !== keep)] = p.slots[3];
+  sel = groups[Math.min(sel, 2)][0];
+  p.slots = quarters;
+  p.merge = null;
 }
 
 /* A turned spot is laid out as if it were upright: same centre, width and height swapped.
@@ -328,7 +376,7 @@ function render(canvas, p, k, { guides = false, selected = -1 } = {}) {
     }
     if (cap) drawCaption(ctx, s, up, r, cap, strip);
     ctx.restore();
-    if (guides && i === selected && p.layout > 1) {
+    if (guides && i === selected && spots(p) > 1) {
       ctx.strokeStyle = '#1e3a6b';
       ctx.lineWidth = 1.2 * k;
       ctx.setLineDash([3 * k, 2 * k]);
@@ -397,14 +445,18 @@ function syncControls() {
   mark('layout', p.layout);
   mark('margin', p.margin);
   for (const key of ['font', 'style', 'size', 'color', 'h', 'v', 'fit']) mark(key, s[key]);
-  $('captionLabel').textContent = p.layout > 1 ? `Caption · photo ${sel + 1}` : 'Caption';
+  $('captionLabel').textContent = spots(p) > 1 ? `Caption · photo ${sel + 1}` : 'Caption';
   if ($('caption').value !== s.text) $('caption').value = s.text;
   $('dim').value = s.dim;
   $('dimOut').textContent = s.dim + '%';
   const below = s.style === 'below';
   $('v').querySelectorAll('button').forEach(b => b.disabled = below);
   $('color').querySelectorAll('button').forEach(b => b.disabled = below);
-  $('swap').disabled = p.layout === 1;
+  $('swap').disabled = spots(p) === 1;
+  $('mergeGroup').hidden = p.layout !== 4;
+  // the row or column the selected quarter belongs to is what gets merged
+  $('mergeAcross').disabled = $('mergeDown').disabled = !!p.merge;
+  $('split').disabled = !p.merge;
   $('remove').disabled = !s.img;
   $('rotate').disabled = !s.img && !s.text.trim();
 }
@@ -425,6 +477,7 @@ onPick('orient', v => page().orient = v);
 onPick('margin', v => page().margin = Number(v));
 onPick('layout', v => {
   const p = page(), n = Number(v);
+  split(p);
   // keep the photos visible when going to fewer spots
   if (n < p.layout) p.slots.sort((a, b) => !!(b.img || b.text) - !!(a.img || a.text));
   p.layout = n;
@@ -456,10 +509,14 @@ $('caption').addEventListener('input', (e) => {
   redraw();
 });
 $('dim').addEventListener('input', (e) => { slot().dim = Number(e.target.value); $('dimOut').textContent = e.target.value + '%'; redraw(); });
+const applyMerge = (fn) => { fn(page()); syncControls(); redraw(); };
+$('mergeAcross').onclick = () => applyMerge(p => merge(p, sel < 2 ? 'top' : 'bottom'));
+$('mergeDown').onclick = () => applyMerge(p => merge(p, sel % 2 === 0 ? 'left' : 'right'));
+$('split').onclick = () => applyMerge(split);
 $('rotate').onclick = () => { slot().rot = (slot().rot + 90) % 360; redraw(); };
 $('remove').onclick = () => { slot().img = slot().file = null; syncControls(); redraw(); };
 $('swap').onclick = () => {
-  const p = page(), next = (sel + 1) % p.layout;
+  const p = page(), next = (sel + 1) % spots(p);
   [p.slots[sel], p.slots[next]] = [p.slots[next], p.slots[sel]];
   sel = next;
   syncControls();
@@ -492,7 +549,7 @@ async function addFiles(list, target) {
       first = null;
     } else {
       while (!s) {
-        if (si >= pages[pi].layout) {
+        if (si >= spots(pages[pi])) {
           si = 0;
           if (++pi === pages.length) pages.push(newPage(pages[pi - 1]));
         }
@@ -711,11 +768,11 @@ async function addCaption(pdf, s, cell, photo, cap, strip) {
   return { ref, box: { x, y, w: c.width, h: c.height } };
 }
 
-const usedPages = () => pages.filter(p => p.slots.slice(0, p.layout).some(s => s.img || s.text.trim()));
+const usedPages = () => pages.filter(p => p.slots.slice(0, spots(p)).some(s => s.img || s.text.trim()));
 
 async function makePdf() {
   // make sure every font and glyph subset (e.g. háčky) is there before rasterising
-  await Promise.all(pages.flatMap(p => p.slots.slice(0, p.layout))
+  await Promise.all(pages.flatMap(p => p.slots.slice(0, spots(p)))
     .filter(s => s.text).map(s => document.fonts.load(fontSpec(s.font, 20), s.text)));
   // blank pages are left out
   const used = usedPages();
@@ -882,7 +939,7 @@ function drawGuide(canvas, p, dates, number) {
 async function makeGuide() {
   const used = usedPages();
   if (!used.length) return null;
-  const slots = used.flatMap(p => p.slots.slice(0, p.layout));
+  const slots = used.flatMap(p => p.slots.slice(0, spots(p)));
   const dates = new Map();
   for (const s of slots) if (s.img && !dates.has(s.file)) dates.set(s.file, await photoDate(s.file));
   const allText = [...dates.values(), ...slots.map(s => s.text), 'Page …'].join(' ');
